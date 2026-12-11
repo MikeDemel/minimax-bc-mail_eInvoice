@@ -10,6 +10,7 @@
 *& Versandzeitpunkt 4 in der Verbuchung der Faktura. Deshalb:
 *&   - kein COMMIT, kein Dialog, keine Exception aus FORM ENTRY heraus
 *&   - Ablage per tRFC (ZCL_BC_MAIL_NAST_INVO_ARCHIVE)
+*& Storno: Versand nur nach ZCL_IDOC_CANCEL_DISPATCH_RULE (wie ZEIN)
 *&---------------------------------------------------------------------*
 report zbc_mail_nast_invo_process.
 
@@ -49,13 +50,13 @@ class lcl_invoice_mail definition final.
     constants:
       " Fallback, falls in NACE > Ablagesystem keine Dokumentart gepflegt ist
       " (wie im bisherigen Druckprozess)
-      default_doc_type         type saeobjart value 'ZEDI_INVOI',
-      default_sap_object       type saeanwdid value 'VBRK',
+      default_doc_type       type saeobjart value 'ZEDI_INVOI',
+      default_sap_object     type saeanwdid value 'VBRK',
       " Rohgroesse; die MIME-Mail ist durch Base64 ca. 37 % groesser
-      max_size_in_bytes        type i value 10485760,
-      body_text_prefix         type string value `ZBC_MAIL_NAST_INVO_BODY_`,
-      signature_text_prefix    type string value `ZCA_`,
-      signature_text_postfix    type string value `_SIGNATURE`.
+      max_size_in_bytes      type i value 10485760,
+      body_text_prefix       type string value `ZJOUBINI_RECHNUNGSAUSGANG_MAIL`,
+      signature_text_prefix  type string value `ZCA_`,
+      signature_text_postfix type string value `_SIGNATURE`.
 
     constants:
       begin of archive_mode,
@@ -86,7 +87,7 @@ class lcl_invoice_mail definition final.
       raising   zcx_sm_sta_send_mail.
 
     methods get_sender_address
-      returning value(result) type AD_SMTPADR.
+      returning value(result) type ad_smtpadr.
 
     methods get_invoice_date
       returning value(result) type fkdat.
@@ -124,6 +125,22 @@ form entry using return_code like sy-subrc
     if 1 = 2. message s012(zbc_mail_nast_invo). endif.
     lcl_nast_protocol=>add_logger( msg_handler ).
     return.
+  endif.
+
+* Storno: versenden nur, wenn die stornierte Rechnung per IDoc oder ZEIM ging
+* oder der Anwender "Immer versenden" entschieden hat
+  data(dispatch) = new zcl_idoc_cancel_dispatch_rule( )->evaluate( conv #( nast-objky ) ).
+  data(protocol_message) = zcl_idoc_cancel_dispatch_rule=>get_protocol_message( dispatch ).
+  if protocol_message is not initial.
+    msg_handler->add_info_message( id_id     = protocol_message-msgid
+                                   id_number = protocol_message-msgno
+                                   id_v1     = protocol_message-msgv1
+                                   id_v2     = protocol_message-msgv2
+                                   id_v3     = protocol_message-msgv3 ).
+  endif.
+  if dispatch-send = abap_false.
+    lcl_nast_protocol=>add_logger( msg_handler ).
+    return.    " return_code = 0 -> Nachricht grün, keine Mail
   endif.
 
   try.
@@ -274,7 +291,7 @@ class lcl_invoice_mail implementation.
   method get_attachments.
 
     try.
-        data(attachments) = zcl_idoc_invo_joubini_atta_fac=>get_instance( me->invoice_number )->get_mail_attachments(  ).
+        data(attachments) = zcl_idoc_invo_joubini_atta_fac=>get_instance( invoice_number = me->invoice_number language = message-spras )->get_mail_attachments(  ).
 
       catch /ix2/cx_einvoice_exception into data(lox_einvoice_exception).
         data(messages) = value bapiret2_t( (  type = lox_einvoice_exception->gs_message-msgty
@@ -318,15 +335,15 @@ class lcl_invoice_mail implementation.
   method get_sender_address.
     " E-Mail-Adresse aus der Adresse der Verkaufsorganisation (OVX5).
     " Ist keine gepflegt, verwendet die Basisklasse den SAP-Benutzer als Absender.
-   select single
-     from vbrk
-     inner join tvko on tvko~vkorg = vbrk~vkorg
-      inner join adr6 on adr6~addrnumber = tvko~adrnr
-      fields adr6~smtp_addr
-      where vbrk~vbeln      = @me->invoice_number
-        and adr6~persnumber = @space
-        and adr6~flgdefault = @abap_true
-      into @result.
+    select single
+      from vbrk
+      inner join tvko on tvko~vkorg = vbrk~vkorg
+       inner join adr6 on adr6~addrnumber = tvko~adrnr
+       fields adr6~smtp_addr
+       where vbrk~vbeln      = @me->invoice_number
+         and adr6~persnumber = @space
+         and adr6~flgdefault = @abap_true
+       into @result.
   endmethod.
 
 
@@ -349,10 +366,11 @@ class lcl_invoice_mail implementation.
 
     result = value #( sender_address      = get_sender_address(   )
                       recipient_address   = get_recipient_address(  )
-                      body_text_name      = |{ body_text_prefix }{ organization-vkorg }|
+                      body_text_name      = |{ body_text_prefix }{ organization-bukrs }|
                       signature_text_name = |{ signature_text_prefix }{ organization-bukrs }{ signature_text_postfix }|
                       sales_organization  = organization-vkorg
-                      max_size_in_bytes   = max_size_in_bytes ).
+                      max_size_in_bytes   = max_size_in_bytes
+                      language            =  me->message-spras   ).
   endmethod.
 
 
