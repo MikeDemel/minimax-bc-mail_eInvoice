@@ -13,9 +13,10 @@ Mailversand aus der Nachrichtensteuerung (NAST) zu Rechnungen: Nachrichtenart **
 
 - `FORM entry` in `ZBC_MAIL_NAST_INVO_PROCESS` wird aus der Nachrichtensteuerung gerufen
   (RSNAST00 / VF31 bei Versandzeitpunkt 1/3, Verbuchung der Faktura bei Zeitpunkt 4).
-- Dokumente ermitteln: Zeile 1 = Rechnungs-PDF über `/IX2/EINV_GET_PDF` (eigene NAST mit
-  `ZIF_STA_SD_INV_NAST=>co_msg_type_invoice_mail` und `SPRAS` der Original-NAST, sonst
-  „Die Sprache ist unzulässig“; TNAPR der Druckausgabe; vorher
+- Dokumente ermitteln: Zeile 1 = Rechnungs-PDF über `/IX2/EINV_GET_PDF` (Kopie der
+  Original-NAST mit allen Feldern wie Sprache und Partner, nur `NACHA` = Druckausgabe und
+  `LDEST` = `LOCL` überschrieben; TNAPR-Eintrag der Nachrichtenart `ZEIM` für die Druckausgabe,
+  im Customizing gepflegt; vorher
   `ZCL_IDOC_INVO_JOUBINI_MODE_FAC` auf „nur Anhang“), ab Zeile 2 = Anhänge aus
   `ZCL_IDOC_INVO_JOUBINI_ATTA_FAC=>get_instance( )->get_mail_attachments( )`. Nur PDFs (MIME-Typ
   und Signatur `%PDF-` werden geprüft). Leeres PDF → Ausnahme mit Meldung `ZBC01` 009.

@@ -291,18 +291,23 @@ class lcl_invoice_mail implementation.
 
 
   method get_invoice_pdf.
+    " Original-NAST komplett uebernehmen (Sprache, Partner, ...), aber als Druckausgabe auf LOCL
+    data(nast) = value nast( base message
+                             nacha = zif_sta_sd_inv_nast=>co_trans_medium_print_output
+                             ldest = zif_sta_sd_inv_form=>co_ldest_locl ).
+
     select single from tnapr
        fields *
-         where kschl = @message-kschl
-         and   nacha = @zif_sta_sd_inv_nast=>co_trans_medium_print_output
-         and   kappl = @message-kappl
+         where kschl = @nast-kschl
+         and   nacha = @nast-nacha
+         and   kappl = @nast-kappl
          into @data(tnapr).
 
     data(attachment_pdf) = value fpcontent( ).
     zcl_idoc_invo_joubini_mode_fac=>get_instance(  invoice_number )->set_processing_mode(  zif_idoc_invo_joubini_mode=>processing_mode_attachm_only ).
     call function '/IX2/EINV_GET_PDF'
       exporting
-        is_nast  = message
+        is_nast  = nast
         is_tnapr = tnapr
       importing
         ef_pdf   = attachment_pdf.
