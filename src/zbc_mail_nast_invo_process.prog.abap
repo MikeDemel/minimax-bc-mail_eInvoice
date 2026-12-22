@@ -10,7 +10,7 @@
 *& Versandzeitpunkt 4 in der Verbuchung der Faktura. Deshalb:
 *&   - kein COMMIT, kein Dialog, keine Exception aus FORM ENTRY heraus
 *&   - Ablage per tRFC (ZCL_BC_MAIL_NAST_INVO_ARCHIVE)
-*& Storno: Versand nur nach ZCL_IDOC_CANCEL_DISPATCH_RULE (wie ZEIN)
+*& Storno/Gutschrift: Versand nur nach ZCL_IDOC_CANCEL_DISPATCH_RULE (wie ZEIN)
 *&---------------------------------------------------------------------*
 report zbc_mail_nast_invo_process.
 
@@ -54,7 +54,7 @@ class lcl_invoice_mail definition final.
       default_sap_object     type saeanwdid value 'VBRK',
       " Rohgroesse; die MIME-Mail ist durch Base64 ca. 37 % groesser
       max_size_in_bytes      type i value 10485760,
-      body_text_prefix       type string value `ZJOUBINI_RECHNUNGSAUSGANG_MAIL`,
+      body_text_prefix       type string value `ZBC_MAIL_NAST_INVO_BODY_`,
       signature_text_prefix  type string value `ZCA_`,
       signature_text_postfix type string value `_SIGNATURE`.
 
@@ -127,8 +127,8 @@ form entry using return_code like sy-subrc
     return.
   endif.
 
-* Storno: versenden nur, wenn die stornierte Rechnung per IDoc oder ZEIM ging
-* oder der Anwender "Immer versenden" entschieden hat
+* Storno/Gutschrift: versenden nur, wenn die Bezugsrechnung per IDoc oder ZEIM ging
+* oder der Anwender "Immer versenden" entschieden hat (ZCL_IDOC_CANCEL_DISPATCH_RULE)
   data(dispatch) = new zcl_idoc_cancel_dispatch_rule( )->evaluate( conv #( nast-objky ) ).
   data(protocol_message) = zcl_idoc_cancel_dispatch_rule=>get_protocol_message( dispatch ).
   if protocol_message is not initial.
@@ -366,11 +366,10 @@ class lcl_invoice_mail implementation.
 
     result = value #( sender_address      = get_sender_address(   )
                       recipient_address   = get_recipient_address(  )
-                      body_text_name      = |{ body_text_prefix }{ organization-bukrs }|
+                      body_text_name      = |{ body_text_prefix }{ organization-vkorg }|
                       signature_text_name = |{ signature_text_prefix }{ organization-bukrs }{ signature_text_postfix }|
                       sales_organization  = organization-vkorg
-                      max_size_in_bytes   = max_size_in_bytes
-                      language            =  me->message-spras   ).
+                      max_size_in_bytes   = max_size_in_bytes ).
   endmethod.
 
 
