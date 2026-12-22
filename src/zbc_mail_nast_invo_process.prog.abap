@@ -30,6 +30,8 @@ class lcl_invoice_mail definition final.
              archive_requested type abap_bool,
              archive_doc_type  type saeobjart,
              archive_doc_count type i,
+             recipient         type ad_smtpadr,
+             copy_recipients   type bcsy_smtpa,
            end of processing_result.
 
     methods constructor
@@ -113,6 +115,12 @@ endclass.
 class lcl_nast_protocol definition final.
   public section.
     class-methods add_logger importing logger type ref to zif_sm_sta_msg_handler.
+
+    "! Verteilt eine E-Mail-Adresse auf die Meldungsvariablen &1 bis &3 (je 50 Zeichen)
+    class-methods add_address_message
+      importing logger  type ref to zif_sm_sta_msg_handler
+                number  type symsgno
+                address type ad_smtpadr.
 endclass.
 
 
@@ -156,6 +164,14 @@ form entry using return_code like sy-subrc
       if result-sent = abap_true.
         msg_handler->add_info_message( id_id = 'ZBC_MAIL_NAST_INVO' id_number = '011' id_v1 = result-invoice_number id_v2_i = result-total_size ).
         if 1 = 2. message s011(zbc_mail_nast_invo) with space space. endif.
+
+        " Empfaenger und Kopieempfaenger der E-Mail protokollieren
+        lcl_nast_protocol=>add_address_message( logger = msg_handler number = '019' address = result-recipient ).
+        if 1 = 2. message s019(zbc_mail_nast_invo) with space space space. endif.
+        loop at result-copy_recipients reference into data(copy_recipient).
+          lcl_nast_protocol=>add_address_message( logger = msg_handler number = '020' address = copy_recipient->* ).
+        endloop.
+        if 1 = 2. message s020(zbc_mail_nast_invo) with space space space. endif.
       else.
         msg_handler->add_info_message( id_id = 'ZBC_MAIL_NAST_INVO' id_number = '013' id_v1 = result-invoice_number  ).
         if 1 = 2. message s013(zbc_mail_nast_invo) with space . endif.
@@ -209,6 +225,18 @@ class lcl_nast_protocol implementation.
     endloop.
   endmethod.
 
+
+  method add_address_message.
+    " Eine Meldungsvariable fasst nur 50 Zeichen; laengere Adressen werden aufgeteilt
+    data parts type c length 150.
+    parts = address.
+    logger->add_info_message( id_id     = 'ZBC_MAIL_NAST_INVO'
+                              id_number = number
+                              id_v1     = parts(50)
+                              id_v2     = parts+50(50)
+                              id_v3     = parts+100(50) ).
+  endmethod.
+
 endclass.
 
 
@@ -244,13 +272,16 @@ class lcl_invoice_mail implementation.
       return.
     endif.
 
-    data(mail) = new zcl_bc_mail_nast_invo_mail( mail_settings    = build_mail_settings(  )
+    data(mail_settings) = build_mail_settings( ).
+    data(mail) = new zcl_bc_mail_nast_invo_mail( mail_settings    = mail_settings
                                                  archive_settings = archive_settings ).
 
     mail->send_invoice( invoice_number = me->invoice_number
                         invoice_date   = get_invoice_date( )
                         documents      = documents ).
-    result-sent = abap_true.
+    result-sent            = abap_true.
+    result-recipient       = mail_settings-recipient_address.
+    result-copy_recipients = mail_settings-cc_addresses.
   endmethod.
   method get_documents.
     " Konvention: Zeile 1 = Rechnung, ab Zeile 2 = Anhaenge
@@ -263,6 +294,7 @@ class lcl_invoice_mail implementation.
     data(nast) = value nast( objky = invoice_number
                          kappl = zif_sta_sd_inv_nast=>co_kappl_invoice
                          parnr = message-parnr
+                         spras = message-spras     " Formularsprache, sonst "Die Sprache ist unzulaessig"
                          kschl = zif_sta_sd_inv_nast=>co_msg_type_invoice_mail
                          ldest  = zif_sta_sd_inv_form=>co_ldest_locl ).
 

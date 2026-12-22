@@ -14,7 +14,8 @@ Mailversand aus der Nachrichtensteuerung (NAST) zu Rechnungen: Nachrichtenart **
 - `FORM entry` in `ZBC_MAIL_NAST_INVO_PROCESS` wird aus der Nachrichtensteuerung gerufen
   (RSNAST00 / VF31 bei Versandzeitpunkt 1/3, Verbuchung der Faktura bei Zeitpunkt 4).
 - Dokumente ermitteln: Zeile 1 = Rechnungs-PDF über `/IX2/EINV_GET_PDF` (eigene NAST mit
-  `ZIF_STA_SD_INV_NAST=>co_msg_type_invoice_mail`, TNAPR der Druckausgabe; vorher
+  `ZIF_STA_SD_INV_NAST=>co_msg_type_invoice_mail` und `SPRAS` der Original-NAST, sonst
+  „Die Sprache ist unzulässig“; TNAPR der Druckausgabe; vorher
   `ZCL_IDOC_INVO_JOUBINI_MODE_FAC` auf „nur Anhang“), ab Zeile 2 = Anhänge aus
   `ZCL_IDOC_INVO_JOUBINI_ATTA_FAC=>get_instance( )->get_mail_attachments( )`. Nur PDFs (MIME-Typ
   und Signatur `%PDF-` werden geprüft). Leeres PDF → Ausnahme mit Meldung `ZBC01` 009.
@@ -31,7 +32,9 @@ Mailversand aus der Nachrichtensteuerung (NAST) zu Rechnungen: Nachrichtenart **
   Mail-Einstellungen (Empfänger, Absender, Texte) ermittelt.
 - Protokoll: Meldungen sammeln über `ZCL_SM_STA_MSG_HANDLER_FACTORY=>get_instance( )` (liefert
   immer eine neue Instanz), dann per `NAST_PROTOCOL_UPDATE` ins NAST-Protokoll. Eigene Meldungen
-  in Nachrichtenklasse `ZBC_MAIL_NAST_INVO`, Fehler der Ermittlung in `ZBC01`.
+  in Nachrichtenklasse `ZBC_MAIL_NAST_INVO`, Fehler der Ermittlung in `ZBC01`. Nach dem Versand
+  werden Empfänger (019) und jeder CC-Empfänger (020) protokolliert; die Adresse wird über
+  `lcl_nast_protocol=>add_address_message` auf `&1&2&3` verteilt (je 50 Zeichen).
 
 Zielsystem ist SAP ECC 6.0 auf NetWeaver 7.50 (SD), kein S/4HANA.
 

@@ -62,6 +62,18 @@
      <MSGNR>018</MSGNR>
      <TEXT>Keine Ablage zu Faktura &amp;1 (Archivierungsmodus &amp;2)</TEXT>
     </T100>
+    <T100>
+     <SPRSL>D</SPRSL>
+     <ARBGB>ZBC_MAIL_NAST_INVO</ARBGB>
+     <MSGNR>019</MSGNR>
+     <TEXT>E-Mail versendet an &amp;1&amp;2&amp;3</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>D</SPRSL>
+     <ARBGB>ZBC_MAIL_NAST_INVO</ARBGB>
+     <MSGNR>020</MSGNR>
+     <TEXT>E-Mail in Kopie (CC) an &amp;1&amp;2&amp;3</TEXT>
+    </T100>
    </T100>
   </asx:values>
  </asx:abap>
