@@ -82,8 +82,13 @@ class lcl_invoice_mail definition final.
       returning value(result) type zcl_bc_mail_nast_invo_mail=>attachment_list
       raising   zcx_sm_sta_send_mail.
 
-    methods get_recipient_address
-      returning value(result) type ad_smtpadr
+    types: begin of recipients,
+             recipient       type ad_smtpadr,
+             copy_recipients type bcsy_smtpa,
+           end of recipients.
+
+    methods get_recipients
+      returning value(result) type recipients
       raising   zcx_sm_sta_send_mail.
 
     methods get_sender_address
@@ -230,14 +235,17 @@ class lcl_invoice_mail implementation.
     " Rechnung + ein (ggf. zusammengefuehrtes) Dokument mit den Anhaengen
     result-archive_doc_count = cond #( when lines( documents ) > 1 then 2 else 1 ).
 
-    data(mail) = new zcl_bc_mail_nast_invo_mail( mail_settings    = build_mail_settings(  )
-                                                 archive_settings = archive_settings ).
-
     if message-tdarmod = archive_mode-archive_only.
-      mail->archive_invoice( invoice_number = me->invoice_number
-                             documents      = documents ).
+      " Nur ablegen: keine Mail-Einstellungen noetig, eine fehlende Empfaengeradresse ist hier kein Fehler
+      data(archive) = new zcl_bc_mail_nast_invo_mail( mail_settings    = value #( )
+                                                      archive_settings = archive_settings ).
+      archive->archive_invoice( invoice_number = me->invoice_number
+                                documents      = documents ).
       return.
     endif.
+
+    data(mail) = new zcl_bc_mail_nast_invo_mail( mail_settings    = build_mail_settings(  )
+                                                 archive_settings = archive_settings ).
 
     mail->send_invoice( invoice_number = me->invoice_number
                         invoice_date   = get_invoice_date( )
@@ -313,22 +321,35 @@ class lcl_invoice_mail implementation.
   endmethod.
 
 
-  method get_recipient_address.
+  method get_recipients.
+    types known_addresses type hashed table of string with unique key table_line.
 
-    select single
-     from zbc_idoc_jou_acr
-     fields email
+    select from zbc_idoc_jou_acr
+      fields cccounter, email
       where kunnr = @me->message-parnr
-      into @data(email_recipient).
+        and email <> @space
+      order by cccounter
+      into table @data(addresses).
 
-    if sy-subrc <> 0 or email_recipient is initial.
+    if addresses is initial.
       data(msg_handler) = zcl_sm_sta_msg_handler_factory=>get_instance( ).
       msg_handler->add_error_message( id_id = 'ZBC01' id_number = 015 id_v1 = me->message-parnr ).
       raise exception type zcx_sm_sta_send_mail exporting mi_messages = msg_handler->get_messages( ).
       if 1 = 2. message e015(zbc01) with space. endif.
     endif.
-    result = email_recipient.
 
+    " Eintrag mit dem kleinsten CC-Zaehler (i. d. R. 00) ist der Empfaenger
+    result-recipient = condense( addresses[ 1 ]-email ).
+
+    " Alle weiteren Eintraege gehen in CC; Dubletten und der Empfaenger selbst werden uebersprungen
+    data(known) = value known_addresses( ( to_lower( condense( result-recipient ) ) ) ).
+
+    loop at addresses reference into data(address) from 2.
+      insert conv string( to_lower( condense( address->email ) ) ) into table known.
+      if sy-subrc = 0.
+        insert conv #( condense( address->email ) ) into table result-copy_recipients.
+      endif.
+    endloop.
   endmethod.
 
 
@@ -364,12 +385,16 @@ class lcl_invoice_mail implementation.
      where vbeln = @me->invoice_number
      into @data(organization).
 
+    data(recipients) = get_recipients( ).
+
     result = value #( sender_address      = get_sender_address(   )
-                      recipient_address   = get_recipient_address(  )
+                      recipient_address   = recipients-recipient
+                      cc_addresses        = recipients-copy_recipients
                       body_text_name      = |{ body_text_prefix }{ organization-vkorg }|
                       signature_text_name = |{ signature_text_prefix }{ organization-bukrs }{ signature_text_postfix }|
                       sales_organization  = organization-vkorg
-                      max_size_in_bytes   = max_size_in_bytes ).
+                      max_size_in_bytes   = max_size_in_bytes
+                      language            = me->message-spras ).
   endmethod.
 
 

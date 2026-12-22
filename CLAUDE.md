@@ -19,13 +19,16 @@ Mailversand aus der Nachrichtensteuerung (NAST) zu Rechnungen: Nachrichtenart **
   `ZCL_IDOC_INVO_JOUBINI_ATTA_FAC=>get_instance( )->get_mail_attachments( )`. Nur PDFs (MIME-Typ
   und Signatur `%PDF-` werden geprüft). Leeres PDF → Ausnahme mit Meldung `ZBC01` 009.
 - E-Mail per BCS über `ZCL_BC_MAIL_NAST_INVO_MAIL` (erbt von `ZCL_SM_STA_SEND_MAIL`). Empfänger
-  aus `ZBC_IDOC_JOU_ACR-EMAIL` zu `NAST-PARNR` (fehlt → `ZBC01` 015), Absender = Adresse der
-  Verkaufsorganisation, Body / Signatur aus SO10-Texten `ZBC_MAIL_NAST_INVO_BODY_<VKORG>` /
-  `ZCA_<BUKRS>_SIGNATURE`.
+  aus `ZBC_IDOC_JOU_ACR` zu `NAST-PARNR` (nur Einträge mit `EMAIL`, fehlt → `ZBC01` 015): der
+  Eintrag mit dem kleinsten `CCCOUNTER` ist Empfänger, alle weiteren gehen in CC (Dubletten und
+  der Empfänger selbst werden übersprungen, Vergleich ohne Groß-/Kleinschreibung). Absender =
+  Adresse der Verkaufsorganisation, Body / Signatur aus SO10-Texten
+  `ZBC_MAIL_NAST_INVO_BODY_<VKORG>` / `ZCA_<BUKRS>_SIGNATURE`, Sprache = `NAST-SPRAS`.
 - Nach erfolgreichem Versand ArchiveLink-Ablage per tRFC (`Z_BC_MAIL_NAST_INVO_ARCHIVE`):
   Rechnung (Zeile 1) wird unverändert abgelegt, die Anhänge werden über `CL_RSPO_PDF_MERGE` (ADS) zu einem PDF zusammengeführt und als zweites Dokument
   abgelegt (das Rechnungs-PDF aus `/IX2/EINV_GET_PDF` lehnt ADS mit RC 107 ab). Beide mit einer Dokumentart (NACE > Ablagesystem, Fallback `ZEDI_INVOI` wie im bisherigen Druckprozess) per `ARCHIV_CREATE_TABLE`
-  abgelegt. Archivierungsmodus 2 = nur ablegen, kein Versand.
+  abgelegt. Archivierungsmodus 2 = nur ablegen, kein Versand; dabei werden keine
+  Mail-Einstellungen (Empfänger, Absender, Texte) ermittelt.
 - Protokoll: Meldungen sammeln über `ZCL_SM_STA_MSG_HANDLER_FACTORY=>get_instance( )` (liefert
   immer eine neue Instanz), dann per `NAST_PROTOCOL_UPDATE` ins NAST-Protokoll. Eigene Meldungen
   in Nachrichtenklasse `ZBC_MAIL_NAST_INVO`, Fehler der Ermittlung in `ZBC01`.

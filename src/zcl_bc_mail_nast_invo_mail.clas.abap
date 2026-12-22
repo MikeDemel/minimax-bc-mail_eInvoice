@@ -17,6 +17,7 @@ public section.
     begin of mail_config,
              sender_address      type ad_smtpadr,
              recipient_address   type ad_smtpadr,
+             cc_addresses        type bcsy_smtpa,     " Kopieempfaenger
              body_text_name      type tdobname,
              signature_text_name type tdobname,
              sales_organization  type vkorg,
@@ -137,8 +138,13 @@ CLASS ZCL_BC_MAIL_NAST_INVO_MAIL IMPLEMENTATION.
   endmethod.
 
 
-  method add_copy_to ##NEEDED.
-    " Keine Kopieempfaenger vorgesehen
+  method add_copy_to.
+    loop at mail_settings-cc_addresses reference into data(cc_address).
+      mo_send_request->add_recipient(
+          i_recipient = cl_cam_address_bcs=>create_internet_address( cc_address->* )
+          i_express   = abap_true
+          i_copy      = abap_true ).
+    endloop.
   endmethod.
 
 
