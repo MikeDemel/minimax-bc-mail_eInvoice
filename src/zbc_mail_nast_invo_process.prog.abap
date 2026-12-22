@@ -291,25 +291,18 @@ class lcl_invoice_mail implementation.
 
 
   method get_invoice_pdf.
-    data(nast) = value nast( objky = invoice_number
-                         kappl = zif_sta_sd_inv_nast=>co_kappl_invoice
-                         parnr = message-parnr
-                         spras = message-spras     " Formularsprache, sonst "Die Sprache ist unzulaessig"
-                         kschl = zif_sta_sd_inv_nast=>co_msg_type_invoice_mail
-                         ldest  = zif_sta_sd_inv_form=>co_ldest_locl ).
-
     select single from tnapr
        fields *
-         where kschl = @nast-kschl
+         where kschl = @message-kschl
          and   nacha = @zif_sta_sd_inv_nast=>co_trans_medium_print_output
-         and   kappl = @nast-kappl
+         and   kappl = @message-kappl
          into @data(tnapr).
 
     data(attachment_pdf) = value fpcontent( ).
     zcl_idoc_invo_joubini_mode_fac=>get_instance(  invoice_number )->set_processing_mode(  zif_idoc_invo_joubini_mode=>processing_mode_attachm_only ).
     call function '/IX2/EINV_GET_PDF'
       exporting
-        is_nast  = nast
+        is_nast  = message
         is_tnapr = tnapr
       importing
         ef_pdf   = attachment_pdf.
